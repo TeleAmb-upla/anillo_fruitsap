@@ -11,8 +11,10 @@ Uso desde la raíz del repo::
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import re
+import struct
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -43,8 +45,11 @@ LAS_NAME = re.compile(
     r"^((?:[A-Za-z][A-Za-z0-9_]*))_((?:\d{8})|(?:\d{4}[_-]\d{2}[_-]\d{2})).*\.las$",
     re.I,
 )
-# Techo por nube: ~2.25M puntos — más denso sin saturar la memoria del navegador (~115 MB JSON).
+# Techo por nube: ~2.25M puntos — más denso sin saturar la memoria del navegador.
+# Se publica en binario comprimido para que GitHub Pages no cargue JSON de ~90 MB.
 MAX_POINTCLOUD_POINTS = 2_300_000
+POINTCLOUD_FORMAT = "fspc1"
+POINTCLOUD_SCALE_CM = 100.0
 GROUND_PERCENTILE = 5.0
 LIDAR_DEFAULT_ATTR = "rgb"
 DRONE_PROJECTED_CRS = "EPSG:32719"
@@ -452,6 +457,86 @@ def _rgb_channels_u8(r: np.ndarray, g: np.ndarray, b: np.ndarray) -> tuple[list[
     )
 
 
+def _as_array(values, dtype) -> np.ndarray:
+    return np.asarray(values if values is not None else [], dtype=dtype)
+
+
+def pack_pointcloud_binary(payload: dict) -> bytes:
+    """Empaqueta la nube en enteros: XY/altura en cm, RGB 8-bit e intensidad 16-bit."""
+    count = int(payload.get("count") or 0)
+    positions = _as_array(payload.get("positions"), np.float64)
+    if positions.size != count * 3:
+        raise ValueError("La nube no tiene posiciones XY válidas.")
+    xy = positions.reshape(count, 3)[:, :2]
+    attrs = payload.get("attributes") or {}
+    canopy = _as_array((attrs.get("canopy") or {}).get("values"), np.float64)
+    rgb = attrs.get("rgb") or {}
+    red = _as_array(rgb.get("red"), np.uint8)
+    green = _as_array(rgb.get("green"), np.uint8)
+    blue = _as_array(rgb.get("blue"), np.uint8)
+    intensity = _as_array((attrs.get("intensity") or {}).get("values"), np.float64)
+    classification = _as_array((attrs.get("classification") or {}).get("values"), np.float64)
+    if not (canopy.size == red.size == green.size == blue.size == intensity.size == classification.size == count):
+        raise ValueError("Los atributos de la nube no coinciden con la cantidad de puntos.")
+
+    xy_cm = np.clip(np.rint(xy * POINTCLOUD_SCALE_CM), -32768, 32767).astype("<i2")
+    canopy_cm = np.clip(np.rint(canopy * POINTCLOUD_SCALE_CM), -32768, 32767).astype("<i2")
+    rgb_u8 = np.column_stack((red, green, blue)).astype(np.uint8, copy=False)
+    intensity_u16 = np.clip(np.rint(intensity), 0, 65535).astype("<u2")
+    class_u8 = np.clip(np.rint(classification), 0, 255).astype(np.uint8)
+    header = struct.pack("<4sHI", b"FSPC", 1, count)
+    return b"".join(
+        (
+            header,
+            xy_cm.tobytes(),
+            canopy_cm.tobytes(),
+            rgb_u8.tobytes(),
+            intensity_u16.tobytes(),
+            class_u8.tobytes(),
+        )
+    )
+
+
+def pointcloud_header(payload: dict, binary_name: str) -> dict:
+    attrs_in = payload.get("attributes") or {}
+    attributes: dict[str, dict] = {}
+    for aid, attr in attrs_in.items():
+        if not isinstance(attr, dict):
+            continue
+        slim = {k: v for k, v in attr.items() if k not in {"values", "red", "green", "blue"}}
+        attributes[aid] = slim
+    header = {
+        "format": POINTCLOUD_FORMAT,
+        "binary": binary_name,
+        "count": int(payload.get("count") or 0),
+        "ground_z": payload.get("ground_z"),
+        "default_attribute": payload.get("default_attribute") or LIDAR_DEFAULT_ATTR,
+        "coord_frame": payload.get("coord_frame") or "projected",
+        "crs": payload.get("crs"),
+        "origin": payload.get("origin") or [],
+        "boundary": payload.get("boundary") or [],
+        "boundary_rings": payload.get("boundary_rings") or [],
+        "attributes": attributes,
+        "zmin": payload.get("zmin"),
+        "zmax": payload.get("zmax"),
+        "scale_m": 1.0 / POINTCLOUD_SCALE_CM,
+    }
+    return header
+
+
+def write_packed_pointcloud(payload: dict, out_json: Path) -> Path:
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    binary_name = out_json.with_suffix(".bin.gz").name
+    binary_path = out_json.with_name(binary_name)
+    packed = pack_pointcloud_binary(payload)
+    binary_path.write_bytes(gzip.compress(packed, compresslevel=9))
+    out_json.write_text(
+        json.dumps(pointcloud_header(payload, binary_name), ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    return binary_path
+
+
 def export_lidar_pointcloud_json(
     fields: dict[str, np.ndarray],
     catalog: list[dict],
@@ -477,7 +562,7 @@ def export_lidar_pointcloud_json(
             "positions": [],
             "attributes": {},
         }
-        out_path.write_text(json.dumps(payload), encoding="utf-8")
+        write_packed_pointcloud(payload, out_path)
         return {"count": 0}
 
     z_ground = ground_elevation_m(zs)
@@ -540,9 +625,52 @@ def export_lidar_pointcloud_json(
         "zmin": round(float(np.min(mz)), 4),
         "zmax": round(float(np.max(mz)), 4),
     }
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+    write_packed_pointcloud(payload, out_path)
     return payload
+
+
+def hydrate_packed_pointcloud(json_path: Path, header: dict) -> dict:
+    """Reconstruye valores desde el binario, solo para calcular vmin/vmax."""
+    binary_name = str(header.get("binary") or json_path.with_suffix(".bin.gz").name)
+    binary_path = json_path.with_name(binary_name)
+    raw = gzip.decompress(binary_path.read_bytes())
+    magic, version, count = struct.unpack_from("<4sHI", raw, 0)
+    if magic != b"FSPC" or version != 1:
+        raise ValueError(f"Binario LiDAR no reconocido: {binary_path.name}")
+    offset = struct.calcsize("<4sHI")
+    scale = float(header.get("scale_m") or (1.0 / POINTCLOUD_SCALE_CM))
+    xy = np.frombuffer(raw, dtype="<i2", count=count * 2, offset=offset).astype(np.float32) * scale
+    offset += count * 4
+    canopy = np.frombuffer(raw, dtype="<i2", count=count, offset=offset).astype(np.float32) * scale
+    offset += count * 2
+    offset += count * 3  # RGB
+    intensity = np.frombuffer(raw, dtype="<u2", count=count, offset=offset).astype(np.float32)
+    data = dict(header)
+    attrs = {k: dict(v) for k, v in (header.get("attributes") or {}).items()}
+    if "canopy" in attrs:
+        attrs["canopy"]["values"] = canopy
+    if "intensity" in attrs:
+        attrs["intensity"]["values"] = intensity
+    data["attributes"] = attrs
+    data["positions"] = xy
+    return data
+
+
+def repack_existing_pointclouds(pc_dir: Path) -> int:
+    n = 0
+    for path in sorted(pc_dir.glob("*.json")):
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if payload.get("format") == POINTCLOUD_FORMAT and path.with_suffix(".bin.gz").is_file():
+            print(f"  [omitir] {path.name}")
+            continue
+        if not payload.get("positions"):
+            print(f"  [omitir] {path.name}: sin puntos")
+            continue
+        print(f"  Reempaquetando {path.name}")
+        binary_path = write_packed_pointcloud(payload, path)
+        print(f"    {binary_path.name}: {binary_path.stat().st_size / 1e6:.1f} MB")
+        n += 1
+    return n
 
 
 def _scalar_stretch_from_values(values: list | np.ndarray) -> tuple[float, float] | None:
@@ -570,12 +698,15 @@ def _lidar_stretch_from_pointclouds(static_dir: Path, pointclouds: dict) -> dict
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
+        if data.get("format") == POINTCLOUD_FORMAT:
+            data = hydrate_packed_pointcloud(path, data)
         for aid, attr in (data.get("attributes") or {}).items():
             if not isinstance(attr, dict) or attr.get("type") != "scalar":
                 continue
             lim = None
-            if attr.get("values"):
-                lim = _scalar_stretch_from_values(attr["values"])
+            values = attr.get("values")
+            if values is not None and len(values):
+                lim = _scalar_stretch_from_values(values)
             if lim is None:
                 vmin, vmax = attr.get("vmin"), attr.get("vmax")
                 if vmin is None or vmax is None:
@@ -625,12 +756,23 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="LAS → JSON pointclouds para explorador FIC.")
     ap.add_argument("--force", action="store_true")
     ap.add_argument(
+        "--repack",
+        action="store_true",
+        help="Convierte JSON antiguos de nube a binario comprimido, sin releer los LAS.",
+    )
+    ap.add_argument(
         "--max-points",
         type=int,
         default=MAX_POINTCLOUD_POINTS,
         help=f"Máximo de puntos por nube exportada (default: {MAX_POINTCLOUD_POINTS}).",
     )
     args = ap.parse_args()
+
+    if args.repack:
+        static_dir = (REPO_ROOT / load_config(REPO_ROOT / "config.yaml")["sources"]["drone"]["static_root"]).resolve()
+        n = repack_existing_pointclouds(static_dir / "pointclouds")
+        print(f"Listo: {n} nube(s) reempaquetada(s).")
+        return
 
     max_points = max(10_000, int(args.max_points))
 
@@ -659,7 +801,8 @@ def main() -> None:
             catalog = build_lidar_attribute_catalog(discover_lidar_dimensions(fl["path"]))
         stem = f"{wid}_{fl['period_key']}"
         out_json = pc_dir / f"{stem}.json"
-        if out_json.is_file() and not args.force:
+        out_bin = pc_dir / f"{stem}.bin.gz"
+        if out_json.is_file() and out_bin.is_file() and not args.force:
             print(f"  [omitir] {out_json.name}")
         else:
             print(f"  Procesando {fl['path'].name} -> {out_json.name}")

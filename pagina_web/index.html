@@ -305,7 +305,7 @@
 
     function goExplorador(session) {
         saveSession(session);
-        window.location.href = 'explorador.html?v=20261230b&nivel=' + encodeURIComponent(session.nivel);
+        window.location.href = 'explorador.html?v=20261230d&nivel=' + encodeURIComponent(session.nivel);
     }
 
     function showError(msg) {
@@ -379,7 +379,7 @@
         if (prev) {
             var s = JSON.parse(prev);
             if (s && s.nombre && s.nivel) {
-                window.location.replace('explorador.html?v=20261230b&nivel=' + encodeURIComponent(s.nivel));
+                window.location.replace('explorador.html?v=20261230d&nivel=' + encodeURIComponent(s.nivel));
             }
         }
     } catch (e) { /* ignore */ }

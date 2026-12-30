@@ -43,24 +43,96 @@
 
   const _cloudLoads = {};
 
+  async function fetchBytes(url, onProgress) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const total = Number(r.headers.get('Content-Length')) || 0;
+    const reader = r.body.getReader();
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      chunks.push(part.value);
+      got += part.value.length;
+      if (total) onProgress(Math.min(99, Math.round(got / total * 100)));
+    }
+    return new Blob(chunks).arrayBuffer();
+  }
+
+  async function maybeGunzip(buffer) {
+    const bytes = new Uint8Array(buffer);
+    if (bytes.length < 2 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) return buffer;
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('Este navegador no puede abrir la nube LiDAR comprimida.');
+    }
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return await new Response(stream).arrayBuffer();
+  }
+
+  function hydratePackedCloud(header, raw) {
+    const view = new DataView(raw);
+    const magic = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
+    const version = view.getUint16(4, true);
+    const count = view.getUint32(6, true);
+    if (magic !== 'FSPC' || version !== 1) throw new Error('Nube LiDAR no reconocida.');
+    const scale = Number(header.scale_m) || 0.01;
+    let offset = 10;
+    const xy = new Int16Array(raw, offset, count * 2);
+    offset += count * 4;
+    const canopyCm = new Int16Array(raw, offset, count);
+    offset += count * 2;
+    const rgb = new Uint8Array(raw, offset, count * 3);
+    offset += count * 3;
+    const intensity = new Uint16Array(raw, offset, count);
+    offset += count * 2;
+    const classification = new Uint8Array(raw, offset, count);
+    const positions = new Float32Array(count * 3);
+    const canopy = new Float32Array(count);
+    const red = new Uint8Array(count);
+    const green = new Uint8Array(count);
+    const blue = new Uint8Array(count);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = xy[i * 2] * scale;
+      positions[i * 3 + 1] = xy[i * 2 + 1] * scale;
+      positions[i * 3 + 2] = 0;
+      canopy[i] = canopyCm[i] * scale;
+      red[i] = rgb[i * 3];
+      green[i] = rgb[i * 3 + 1];
+      blue[i] = rgb[i * 3 + 2];
+    }
+    const attrs = header.attributes || {};
+    return {
+      count: count,
+      ground_z: header.ground_z,
+      default_attribute: header.default_attribute,
+      coord_frame: header.coord_frame,
+      crs: header.crs,
+      origin: header.origin,
+      boundary: header.boundary,
+      boundary_rings: header.boundary_rings,
+      positions: positions,
+      zmin: header.zmin,
+      zmax: header.zmax,
+      attributes: {
+        canopy: Object.assign({}, attrs.canopy || { type: 'scalar' }, { values: canopy }),
+        rgb: Object.assign({}, attrs.rgb || { type: 'rgb' }, { red: red, green: green, blue: blue }),
+        intensity: Object.assign({}, attrs.intensity || { type: 'scalar' }, { values: intensity }),
+        classification: Object.assign({}, attrs.classification || { type: 'categorical' }, { values: classification })
+      }
+    };
+  }
+
   /** Descarga la nube mostrando el avance; llamadas simultáneas comparten la misma descarga. */
   function fetchCloud(url, onProgress) {
     if (!_cloudLoads[url]) {
       _cloudLoads[url] = (async function () {
-        const r = await fetch(url);
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        const total = Number(r.headers.get('Content-Length')) || 0;
-        const reader = r.body.getReader();
-        const chunks = [];
-        let got = 0;
-        for (;;) {
-          const part = await reader.read();
-          if (part.done) break;
-          chunks.push(part.value);
-          got += part.value.length;
-          if (total) onProgress(Math.min(99, Math.round(got / total * 100)));
-        }
-        return JSON.parse(await new Blob(chunks).text());
+        const headerBuf = await fetchBytes(url, function () {});
+        const header = JSON.parse(new TextDecoder().decode(headerBuf));
+        if (!header || header.format !== 'fspc1' || !header.binary) return header;
+        const binUrl = url.replace(/[^/]+$/, header.binary);
+        const packed = await maybeGunzip(await fetchBytes(binUrl, onProgress));
+        return hydratePackedCloud(header, packed);
       })().finally(function () { delete _cloudLoads[url]; });
     }
     return _cloudLoads[url];
