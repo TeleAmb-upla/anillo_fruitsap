@@ -1,0 +1,32 @@
+{
+  "generated_at": "2026-12-30T18:42:25+00:00",
+  "aoi_path": "predios_aoi.geojson",
+  "year_range": {
+    "start": 2018,
+    "end": 2026
+  },
+  "sources": {
+    "drone": {
+      "id": "drone",
+      "label": "Dron multiespectral",
+      "description": "Ortofotos e índices de campañas de vuelo.",
+      "color": "#22c55e",
+      "has_data": true,
+      "timeseries_path": "drone/timeseries.json",
+      "metadata_path": "drone/metadata.json",
+      "csv_dir": "drone/csv",
+      "status": "ready",
+      "summary": {
+        "n_predios": 3,
+        "n_periods": 1,
+        "data_points": 6,
+        "raster_count": 11,
+        "total_area_ha": 19.9,
+        "latest_period": "Vuelo 16 Oct 2026",
+        "available_years": [
+          2026
+        ]
+      }
+    }
+  }
+}

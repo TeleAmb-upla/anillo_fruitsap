@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Subir vuelos de dron · Monitoreo Agrícola</title>
+    <link rel="icon" href="assets/img/favicon.png" type="image/png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/vuelos.css?v=20261230c">
+</head>
+<body>
+<header class="top">
+    <div>
+        <h1>Subir vuelos de dron</h1>
+        <p>Marca los vuelos que quieres ver en el mapa y toca <strong>Subir</strong>.</p>
+    </div>
+    <a class="btn btn--light" href="index.html?v=20261230b">Ir al mapa</a>
+</header>
+
+<section class="gate" id="remoteBlock" hidden>
+    <h2>La subida de vuelos funciona solo en el computador del laboratorio</h2>
+    <p>En esta página publicada se puede consultar el mapa. Subir vuelos o añadir predios queda en la copia local.</p>
+    <p><a class="btn" href="index.html?v=20261230c">Ir al mapa</a></p>
+</section>
+
+<section class="gate" id="gate">
+    <h2>Escribe la clave para subir vuelos</h2>
+    <form id="gateForm">
+        <label for="gatePass">Clave</label>
+        <input id="gatePass" type="password" autocomplete="current-password" required>
+        <label class="gate__show"><input type="checkbox" id="gateShow"> Mostrar clave</label>
+        <button type="submit" class="btn" id="gateGo">Entrar</button>
+        <p class="gate__error" id="gateError" hidden></p>
+    </form>
+</section>
+
+<main id="uploadMain" hidden>
+    <section class="job" id="job" hidden aria-live="polite">
+        <div class="job__head">
+            <span class="spinner" id="jobSpinner" aria-hidden="true"></span>
+            <div>
+                <h2 id="jobTitle"></h2>
+                <p id="jobText"></p>
+            </div>
+        </div>
+        <ul class="job__failed" id="jobFailed" hidden></ul>
+        <div class="job__actions" id="jobActions" hidden>
+            <a class="btn" id="jobMap" href="index.html?v=20261230b">Ver en el mapa</a>
+            <button type="button" class="btn btn--light" id="jobClose">Cerrar aviso</button>
+        </div>
+        <details>
+            <summary>Ver detalle técnico</summary>
+            <pre id="jobLog"></pre>
+        </details>
+    </section>
+
+    <section class="predios" id="prediosBox">
+        <div class="predios__head">
+            <div>
+                <h2>Predios del mapa</h2>
+                <p>Si el vuelo es de un lugar nuevo, añádelo aquí con el código de la carpeta.</p>
+            </div>
+            <button type="button" class="btn" id="predioAddOpen">Añadir predio</button>
+        </div>
+        <ul class="predios__list" id="predioList"></ul>
+        <form class="predio-form" id="predioForm" hidden>
+            <h3>Nuevo predio</h3>
+            <label for="predioName">Nombre del predio</label>
+            <input id="predioName" name="name" type="text" required placeholder="Santa Adela">
+            <label for="predioCode">Código de la carpeta</label>
+            <input id="predioCode" name="place_code" type="text" required maxlength="12" placeholder="SAD">
+            <p class="predio-form__hint">Es el código que va en el nombre del vuelo, por ejemplo <code>M3M_SAD_2026_10_16</code>.</p>
+            <label for="predioComuna">Comuna</label>
+            <input id="predioComuna" name="comuna" type="text" placeholder="Los Andes">
+            <label for="predioCultivo">Cultivo</label>
+            <input id="predioCultivo" name="cultivo" type="text" placeholder="Frutal">
+            <label for="predioOwner">Propietario</label>
+            <input id="predioOwner" name="propietario" type="text" placeholder="Si lo dejas vacío, se usa el nombre del predio">
+            <p class="predio-form__error" id="predioError" hidden></p>
+            <div class="predio-form__actions">
+                <button type="button" class="btn btn--light" id="predioCancel">Cancelar</button>
+                <button type="submit" class="btn" id="predioSave">Guardar predio</button>
+            </div>
+        </form>
+    </section>
+
+    <div class="bar">
+        <div class="tabs" role="group" aria-label="Qué vuelos mostrar">
+            <button type="button" class="tab" data-tab="nuevos" aria-pressed="true">Por subir <b id="nNuevos"></b></button>
+            <button type="button" class="tab" data-tab="web" aria-pressed="false">Ya en el mapa <b id="nWeb"></b></button>
+            <button type="button" class="tab" data-tab="revisar" aria-pressed="false">Con problemas <b id="nRevisar"></b></button>
+        </div>
+        <input type="search" id="search" placeholder="Buscar agricultor o predio" aria-label="Buscar agricultor o predio">
+        <button type="button" class="btn btn--light" id="refresh">Actualizar lista</button>
+    </div>
+
+    <section id="list" class="list" aria-live="polite"></section>
+
+    <details class="help" id="help">
+        <summary>¿No aparece tu vuelo?</summary>
+        <ol>
+            <li>Copia la carpeta completa del vuelo dentro de <b>Vuelos_Drones</b>, en el disco compartido del laboratorio.</li>
+            <li>Revisa el nombre de la carpeta: sensor, lugar y fecha. Ejemplo: <code>M3M_SAD_2026_10_16</code>.</li>
+            <li>Si es un lugar nuevo, pulsa <b>Añadir predio</b> y usa el mismo código de la carpeta.</li>
+            <li>Vuelve aquí y toca <b>Actualizar lista</b>.</li>
+        </ol>
+        <p id="others"></p>
+        <p><button type="button" class="btn btn--light" id="browseOpen">Buscar la carpeta en este equipo</button></p>
+        <div class="browser" id="browser" hidden>
+            <div class="browser__path" id="browserPath"></div>
+            <button type="button" class="btn btn--light" id="browserBack">← Volver atrás</button>
+            <ul id="browserList"></ul>
+        </div>
+    </details>
+</main>
+
+<footer class="cart" id="cart" hidden>
+    <span id="cartText"></span>
+    <div>
+        <button type="button" class="btn btn--light" id="cartClear">Quitar todos</button>
+        <button type="button" class="btn" id="cartGo">Subir al mapa</button>
+    </div>
+</footer>
+
+<dialog id="confirm">
+    <h2 id="confirmTitle"></h2>
+    <ul id="confirmList"></ul>
+    <p id="confirmNote"></p>
+    <div class="dialog__actions">
+        <button type="button" class="btn btn--light" id="confirmNo">Cancelar</button>
+        <button type="button" class="btn" id="confirmYes">Sí, subir</button>
+    </div>
+</dialog>
+
+<script src="assets/js/vuelos.js?v=20261230c"></script>
+</body>
+</html>

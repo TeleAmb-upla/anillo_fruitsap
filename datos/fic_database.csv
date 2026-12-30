@@ -1,0 +1,4 @@
+id_cuartel,nom_cuartel,cultivo,nom_predio,propietario,superficie,asesor,area_indap,comuna,provincia,poligono_cuartel,poligono_vuelo
+c00001,1,Frutal,La Greda,La Greda,7.4619,Equipo FruitSAP,,Los Andes,Los Andes,c00001,FRUITSAP-GRE-X
+c00002,1,Palto,Las Palmas,Las Palmas,8.67554,Equipo FruitSAP,,La Calera,La Calera,c00002,FRUITSAP-PAL-X
+c00003,1,Frutal,Santa Adela,Santa Adela,3.98369,Equipo FruitSAP,,Los Andes,Los Andes,c00003,FRUITSAP-SAD-X

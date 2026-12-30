@@ -1,0 +1,148 @@
+# Anillo FruitSAP — monitoreo frutícola con dron y (opcional) satélite
+# =================================================================
+
+vectors_root: "datos/vectores"
+kml_root: "datos/vectores/kml"
+vuelos_geojson_root: "datos/vectores/vuelos"
+cuarteles_path: "datos/vectores/cuarteles/cuarteles.geojson"
+shapefile_path: "datos/vectores/cuarteles/cuarteles.geojson"
+predios_aoi_path: "pagina_web/data_static/predios_aoi.geojson"
+predios_aoi_authoritative: false
+cuarteles_geojson_authoritative: true
+shapefile_id_col: "id_cuartel"
+shapefile_name_col: "nom_predio"
+
+year_start: 2018
+year_end: auto
+
+predios:
+  # Archivos de dron: {DRONE_CODE}_YYYY_MM_DD_{indice}.tif
+  la_greda:
+    name: "La Greda — Los Andes"
+    aoi_filter_col: "poligono_vuelo"
+    aoi_filter_val: "FRUITSAP-GRE-X"
+    drone_code: "M3M_GRE"
+    s2_code: "M3M_GRE"
+    place_code: "GRE"
+    comuna: "Los Andes"
+    cultivo: "Frutal"
+    propietario: "La Greda"
+  las_palmas:
+    name: "Las Palmas — La Calera"
+    aoi_filter_col: "poligono_vuelo"
+    aoi_filter_val: "FRUITSAP-PAL-X"
+    drone_code: "M3M_PAL"
+    s2_code: "M3M_PAL"
+    place_code: "PAL"
+    comuna: "La Calera"
+    cultivo: "Palto"
+    propietario: "Las Palmas"
+  santa_adela:
+    name: "Santa Adela — Los Andes"
+    aoi_filter_col: "poligono_vuelo"
+    aoi_filter_val: "FRUITSAP-SAD-X"
+    drone_code: "M3M_SAD"
+    s2_code: "M3M_SAD"
+    place_code: "SAD"
+    comuna: "Los Andes"
+    cultivo: "Frutal"
+    propietario: "Santa Adela"
+
+sources:
+  sentinel2:
+    label: "Sentinel-2"
+    description: "Series estacionales de referencia (opcional)."
+    input_root: "datos/satelite"
+    static_root: "pagina_web/data_static/sentinel2"
+    enabled: false
+    download_enabled: false
+    color: "#38bdf8"
+    indices: ["ndvi", "ndmi", "mndwi", "rededge_position", "mcari", "gndvi", "msavi", "evi", "psri"]
+  sentinel1:
+    label: "Sentinel-1"
+    description: "Radar C-band semanal (RVI, γ0 dB, humedad relativa VV)."
+    input_root: "datos/sentinel1"
+    static_root: "pagina_web/data_static/sentinel1"
+    enabled: false
+    download_enabled: false
+    color: "#0f766e"
+    indices: ["rvi", "vv_db", "vh_db", "ssm"]
+  drone:
+    label: "Dron multiespectral"
+    description: "Ortofotos e índices de campañas de vuelo."
+    input_root: "datos/drone"
+    legacy_input_roots: []
+    static_root: "pagina_web/data_static/drone"
+    enabled: true
+    download_enabled: false
+    color: "#22c55e"
+    indices: ["ndvi", "ndwi", "ndci", "rgb", "thermal"]
+    flat_date_filenames: true
+
+raster_visualization:
+  preview_format: "WEBP"
+  upscale_factor: 2
+  preserve_pixels: true
+  opacity: 0.9
+  clip_to_aoi: true
+  rgb_webp_quality: 78
+  webp_quality_analytic: 86
+  index_preview_max_size: 4096
+  rgb_max_size: 4096
+  rgb_upscale_factor: 1
+  rgb_quantize_colors: 64
+  rgb_stretch_percentiles: [2, 98]
+  clip_aoi_buffer_m: 0
+  rgb_context_buffer_m: 0
+  rgb_leaflet_opacity: 1.0
+  rgb_use_source_alpha_band: false
+  rgb_hide_white_black_borders: true
+  rgb_border_white_frac_of_max: 0.982
+  rgb_border_black_frac_of_max: 0.02
+  rgb_border_near_gray_spread_uint8: 42
+  rgb_border_near_gray_mean_min_uint8: 226
+  pause_between_drone_tiffs_sec: 0
+  reuse_exported_webp_if_unchanged: true
+  overwrite_preview_file: true
+
+seasons:
+  verano: "Verano"
+  otono: "Otoño"
+  invierno: "Invierno"
+  primavera: "Primavera"
+
+indices:
+  ndvi:
+    label: "NDVI"
+    description: "Índice de vegetación"
+    bands: ["B8", "B4"]
+    colormap: "RdYlGn"
+    vmin: -1
+    vmax: 1
+  ndwi:
+    label: "NDWI"
+    description: "Índice de humedad"
+    bands: ["B3", "B8"]
+    colormap: "RdYlBu"
+    vmin: -1
+    vmax: 1
+  ndci:
+    label: "NDCI"
+    description: "Índice de clorofila (borde rojo)"
+    colormap: "RdYlGn"
+    vmin: -1
+    vmax: 1
+  rgb:
+    label: "RGB"
+    description: "Ortomosaico color"
+    visual_only: true
+  thermal:
+    label: "Térmica"
+    description: "Ortomosaico térmico"
+    visual_only: true
+    colormap: "Turbo"
+    stretch_percentiles: [0, 100]
+    stretch_percentiles_p95_legend: [0, 98]
+    legend_p95_predio_ids: []
+
+stats: ["mean"]

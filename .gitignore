@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Server / temp
+server.out
+server.err
+*.log
+dl_log.txt
+crash.txt
+download_log.txt
+export_drone_log.txt
+
+# IDE / agent
+.idea/
+.vscode/
+.cursor/
+*.swp
+*.swo
+
+# Locks de geodatabases en uso
+**/*.sr.lock
+**/*.gdbtable.lock
+
+# Datos crudos locales — no publicar (el sitio vive en pagina_web/)
+datos/satelite/
+datos/sentinel1/
+datos/drone/
+datos/vectores/
+
+# Copias / auxiliares de CSV
+datos/fic_database_fixed.csv
+
+# Temp / diagnóstico
+_tmp_check.js
+scripts/_adapt_from_fic.py
+logs/
+*.las
+*.laz

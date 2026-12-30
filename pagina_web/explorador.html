@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoreo Agrícola · Visualización</title>
+    <link rel="icon" href="assets/img/favicon-explorador.png" type="image/png" sizes="512x512">
+    <link rel="apple-touch-icon" href="assets/img/favicon-explorador.png" sizes="180x180">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="assets/css/explorador.css?v=20261230b">
+</head>
+<body class="fic-explorer">
+<div class="fic-app">
+<aside class="fic-side-panel" id="ficSidePanel" aria-label="Controles del mapa">
+    <header class="fic-head">
+        <img src="assets/img/Logo_FruitSAP.png" alt="Anillo FruitSAP" width="52" height="52" decoding="async">
+        <h1 id="ficWelcomeBanner">Monitoreo agrícola</h1>
+        <a class="fic-link" id="ficBackToGate" href="index.html?v=20261229k">Salir</a>
+        <button type="button" class="fic-panel-toggle" id="ficPanelToggle" aria-expanded="false" aria-controls="ficPanelBody">Opciones</button>
+    </header>
+    <div class="fic-side-panel__scroll" id="ficPanelBody">
+        <section class="fic-step">
+            <h2>Lugar</h2>
+            <div class="fic-field" id="ficAgricultorPickBlock" hidden>
+                <label for="ficAgricultorSelect">Agricultor</label>
+                <select id="ficAgricultorSelect"></select>
+            </div>
+            <div class="fic-field" id="ficPredioPickBlock" hidden>
+                <label for="ficPredioSelect">Predio</label>
+                <select id="ficPredioSelect"></select>
+            </div>
+            <div class="fic-field" id="ficCuartelPickBlock" hidden>
+                <label for="ficCuartelSelect">Cuartel</label>
+                <select id="ficCuartelSelect"></select>
+                <p class="fic-field-hint" id="ficCuartelHint">También puedes tocar un cuartel en el mapa.</p>
+            </div>
+        </section>
+
+        <section class="fic-step" id="ficSourcePillsWrap" hidden>
+            <h2>Imágenes</h2>
+            <div class="fic-origin-picker" id="ficSidebarSourcePillsRow" role="group" aria-label="Tipo de imágenes">
+                <button type="button" class="fic-origin-picker__opt fic-origin-picker__opt--active" id="ficPillSatellite" aria-pressed="true">
+                    <img class="fic-origin-picker__icon" src="assets/img/satelite.png" alt="" width="36" height="36" decoding="async">
+                    <span><b>Satélite</b><small>Mes a mes</small></span>
+                </button>
+                <button type="button" class="fic-origin-picker__opt" id="ficPillDrone" aria-pressed="false">
+                    <img class="fic-origin-picker__icon" src="assets/img/dron.png" alt="" width="36" height="36" decoding="async">
+                    <span><b>Dron</b><small id="ficPillDroneNote">Más detalle</small></span>
+                </button>
+            </div>
+            <div class="fic-field" id="ficSatProductBlock" hidden>
+                <label for="ficSatProductSelect">Sensor</label>
+                <select id="ficSatProductSelect">
+                    <option value="sentinel2">Óptico (Sentinel-2)</option>
+                    <option value="sentinel1">Radar (Sentinel-1)</option>
+                </select>
+            </div>
+        </section>
+
+        <section class="fic-step">
+            <h2>Qué mirar</h2>
+            <select id="mapIndex" hidden aria-hidden="true"></select>
+            <div class="fic-layers" id="ficLayerButtons" role="group" aria-label="Qué mirar en el mapa"></div>
+            <div class="fic-field" id="ficLidarAttrFields" hidden>
+                <label for="ficLidarAttr">Colorear por</label>
+                <select id="ficLidarAttr"></select>
+                <div id="ficLidarAttrDesc" hidden>
+                    <span id="ficLidarAttrDescLabel" hidden></span>
+                    <p class="fic-hint" id="ficLidarAttrDescText"></p>
+                </div>
+            </div>
+            <div class="fic-index-desc" id="ficIndexDesc" hidden>
+                <p class="fic-hint"><b id="ficIndexDescLabel"></b> <span id="ficIndexDescWhat"></span></p>
+                <details>
+                    <summary>¿Cómo se lee?</summary>
+                    <p class="fic-hint" id="ficIndexDescMap"></p>
+                    <p class="fic-hint" id="ficIndexDescChartRow" hidden><span id="ficIndexDescChart"></span></p>
+                </details>
+            </div>
+        </section>
+
+        <section class="fic-step" id="ficSatTemporalBlock" hidden>
+            <h2>Comparar por</h2>
+            <div class="fic-segment" role="group" aria-label="Comparar por mes o semana">
+                <button type="button" class="fic-sat-mode-pill fic-sat-mode-pill--active" data-satmode="monthly">Mes</button>
+                <button type="button" class="fic-sat-mode-pill" data-satmode="weekly">Semana</button>
+            </div>
+            <p class="fic-hint">Desliza la línea del mapa: a un lado ves lo habitual y al otro, este año.</p>
+        </section>
+
+    </div>
+</aside>
+
+<div class="fic-map-stage">
+    <div class="fic-status" id="ficStatus" role="status">
+        <span class="fic-status__spin" id="ficStatusSpin" aria-hidden="true"></span>
+        <span id="ficStatusText">Cargando tu mapa…</span>
+        <button type="button" id="ficStatusRetry" hidden>Reintentar</button>
+    </div>
+    <div class="fic-toast" id="ficToast" role="status" hidden></div>
+    <div id="mapa" role="application" aria-label="Mapa interactivo"></div>
+    <div id="ficDroneMapTitle" class="fic-map-title" hidden role="status" aria-live="polite"><strong>Dron</strong></div>
+    <div id="las3dView" hidden aria-label="Vista 3D LiDAR">
+        <canvas id="las3dCanvas"></canvas>
+        <p class="las3d-hint">Arrastra para girar · rueda para acercar · clic derecho para mover</p>
+    </div>
+
+    <!-- Vista comparativa satelital (un mapa + divisor) -->
+    <div id="ficSatSplitStage" hidden role="region" aria-label="Vista comparativa satelital con divisor">
+        <div class="fic-sat-maps-row">
+            <div class="fic-sat-compare" id="ficSatCompareRoot">
+                <div class="fic-sat-compare__mapwrap" id="ficSatCompareMapWrap">
+                    <div class="fic-sat-compare__body" id="ficSatCompareBody">
+                        <div class="fic-sat-map-stage" id="ficSatMapStage">
+                            <div class="fic-sat-panel__map" id="mapaSatCompare" role="application" aria-label="Mapa comparativo satelital"></div>
+                            <div id="ficSatMapTitle" class="fic-map-title" role="status" aria-live="polite"><strong>Comparativa satelital</strong></div>
+                            <div class="fic-sat-compare-yrs" id="ficSatCompareYrs" hidden role="group" aria-label="Año de referencia por lado del comparador">
+                                <div class="fic-sat-compare-yrs__side fic-sat-compare-yrs__side--left" id="ficSatSideYearLeft"></div>
+                                <div class="fic-sat-compare-yrs__side fic-sat-compare-yrs__side--right" id="ficSatSideYearRight"></div>
+                            </div>
+                            <div class="fic-sat-swipe" id="ficSatSwipeLine">
+                                <div
+                                    class="fic-sat-swipe__grip"
+                                    id="ficSatSwipeGrip"
+                                    role="slider"
+                                    tabindex="0"
+                                    aria-label="Divisor entre referencia y actual"
+                                    aria-orientation="vertical"
+                                    aria-valuemin="0"
+                                    aria-valuemax="100"
+                                    aria-valuenow="50"
+                                >
+                                    <span class="fic-sat-swipe__icon" aria-hidden="true">
+                                        <svg viewBox="0 0 22 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                            <path d="M8 2L3 7l5 5M14 2l5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Selector temporal + gráfico (satélite comparativo o dron en mapa principal) -->
+    <div class="fic-sat-bottom-stack" id="ficSatBottomStack" hidden>
+        <div class="fic-sat-period-float" id="ficSatPeriodFloat" hidden>
+            <div class="fic-sat-period-toolbar" id="ficSatPeriodToolbar" hidden></div>
+            <div class="fic-sat-month-pills" id="ficSatPeriodPills" hidden aria-hidden="true"></div>
+        </div>
+        <div class="fic-sat-chart-dock fic-sat-chart-dock--collapsed" id="ficSatChartDock" role="region" aria-label="Series temporales">
+            <div class="fic-sat-chart-head">
+                <div class="fic-sat-chart-titles">
+                    <h3 class="fic-sat-chart-title" id="ficSatChartTitle">Serie temporal</h3>
+                    <p class="fic-sat-chart-sub" id="ficSatChartSubtitle"></p>
+                </div>
+            </div>
+            <div class="fic-sat-chart-canvas-wrap" id="ficSatChartCanvasWeekWrap" hidden>
+                <canvas id="ficSatChartCanvas" aria-label="Serie semanal: histórico (P25-P75 + mediana) y año actual"></canvas>
+            </div>
+            <div class="fic-sat-chart-canvas-wrap" id="ficSatChartCanvasMonthWrap" hidden>
+                <canvas id="ficSatChartMonthCanvas" aria-label="Serie mensual: histórico (P25-P75 + mediana) y año actual hasta el último mes completo"></canvas>
+            </div>
+        </div>
+    </div>
+    <button type="button" class="fic-sat-chart-toggle fic-sat-chart-toggle--mapfloat" id="ficSatChartToggle" aria-expanded="false" aria-controls="ficSatChartCanvasMonthWrap">Ver gráfico</button>
+
+    <div class="fic-map-hud" aria-hidden="true">
+        <div class="map-note" id="mapNote" hidden></div>
+        <div class="fic-map-legend-cluster" id="ficMapLegendCluster">
+            <div class="lidar-class-legend" id="lidarClassLegend" hidden aria-hidden="true">
+                <div class="lidar-class-legend-title">Clasificación</div>
+                <div class="lidar-class-legend-items" id="lidarClassLegendItems"></div>
+            </div>
+            <div class="lidar-rgb-legend" id="lidarRgbLegend" hidden aria-hidden="true">Color real (RGB)</div>
+            <div class="colorbar-box" id="colorbarBox">
+                <div class="colorbar-title" id="cbTitle">NDVI</div>
+                <div class="colorbar-scale">
+                    <span id="cbMax"></span>
+                    <div class="colorbar-gradient" id="cbGradient"></div>
+                    <span id="cbMin"></span>
+                </div>
+            </div>
+        </div>
+        <div class="fic-drone-opacity-float" id="ficDroneIndexOpacityWrap" hidden>
+            <label class="selector-label" for="ficDroneIndexOpacity">Transparencia</label>
+            <div class="fic-drone-opacity-slider-wrap">
+                <input type="range" id="ficDroneIndexOpacity" min="0" max="100" value="100" step="1" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" />
+            </div>
+        </div>
+    </div>
+</div>
+</div>
+
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script defer src="assets/js/fic_lidar3d.js?v=20261229k"></script>
+<script defer src="assets/js/explorador.js?v=20261230b"></script>
+</body>
+</html>
